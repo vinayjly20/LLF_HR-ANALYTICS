@@ -1,0 +1,1086 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>LLF HR Analytics Dashboard</title>
+{% load static %}
+<!-- Calibri is a system font, no import needed -->
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<link rel="stylesheet" href="{% static 'css/dashboard.css' %}">
+</head>
+<body>
+
+<div class="app">
+
+  <!-- SIDEBAR -->
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="brand-icon">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/>
+          <circle cx="9" cy="7" r="4"/>
+          <path d="M23 21v-2a4 4 0 0 0-3-3.87"/>
+          <path d="M16 3.13a4 4 0 0 1 0 7.75"/>
+        </svg>
+      </div>
+      <div>
+        <div class="brand-name">LLF</div>
+        <div class="brand-sub">HR Analytics</div>
+      </div>
+    </div>
+
+    <nav class="nav">
+      <a href="#overview" class="nav-item active" onclick="showSection('overview', this)">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
+        Overview
+      </a>
+      <a href="#workforce" class="nav-item" onclick="showSection('workforce', this)">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+        Workforce
+      </a>
+      <a href="#attrition" class="nav-item" onclick="showSection('attrition', this)">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+        Attrition
+      </a>
+      <a href="#compensation" class="nav-item" onclick="showSection('compensation', this)">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
+        Compensation
+      </a>
+          {% if user.role == 'admin' %}
+      <a href="{% url 'admin_panel' %}" class="nav-item nav-admin-link">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+        Admin Panel
+      </a>
+      {% endif %}
+    </nav>
+
+    {% if user.role != 'admin' %}
+    <div class="sidebar-user-badge">
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/>
+        <circle cx="12" cy="12" r="3"/>
+      </svg>
+      <span>View Only Access</span>
+    </div>
+    {% endif %}
+
+    <div class="sidebar-footer">
+      <div class="data-freshness">
+        <div class="dot"></div>
+        <span>Live Data · {{ kpis.total_employees }} records</span>
+      </div>
+    </div>
+  </aside>
+
+  <!-- MAIN -->
+  <main class="main">
+
+    <!-- TOPBAR with inline Project filter -->
+    <header class="topbar">
+      <div class="page-title" id="page-title">Overview</div>
+
+      <!-- PROJECT FILTER — pill shaped inline filter -->
+      <div class="topbar-filter" id="filter-bar">
+        <div class="topbar-filter-icon">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg>
+        </div>
+        <div class="topbar-filter-inner">
+          <span class="topbar-filter-label">Project</span>
+          <select class="topbar-filter-select" id="filter-project" onchange="applyFilters()">
+            {% for p in filter_options.project_names %}
+              <option value="{{ p }}" {% if p == active_filters.project_name %}selected{% endif %}>{{ p }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <span class="topbar-filter-chevron">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="6 9 12 15 18 9"/></svg>
+        </span>
+        <button class="topbar-filter-reset" id="filter-reset-btn" onclick="resetFilters()" style="display:none" title="Clear">
+          <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+
+      <div class="topbar-right">
+        <div class="stat-badge">
+          <span class="badge-label">Active</span>
+          <span class="badge-value active-color" id="badge-active">{{ kpis.active }}</span>
+        </div>
+        <div class="stat-badge">
+          <span class="badge-label">Attrition</span>
+          <span class="badge-value warn-color" id="badge-attrition">{{ kpis.attrition_rate }}%</span>
+        </div>
+        {% if user.role == 'admin' %}
+        <a href="{% url 'admin_panel' %}" class="topbar-admin-btn" title="Admin Panel">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+          </svg>
+          Admin
+        </a>
+        {% endif %}
+        <div class="topbar-user-badge">
+          <div class="topbar-user-avatar">{{ user.full_name|slice:":1"|upper }}</div>
+          <span class="topbar-user-name">{{ user.full_name }}</span>
+        </div>
+        <a href="{% url 'logout' %}" class="topbar-logout-btn" title="Logout">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/>
+            <polyline points="16 17 21 12 16 7"/>
+            <line x1="21" y1="12" x2="9" y2="12"/>
+          </svg>
+        </a>
+      </div>
+    </header>
+
+    <!-- ========= OVERVIEW SECTION ========= -->
+    <section id="section-overview" class="section active">
+      <div class="kpi-row">
+        <div class="kpi-card kpi-blue">
+          <div class="kpi-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></div>
+          <div class="kpi-value" id="kpi-total">{{ kpis.total_employees }}</div>
+          <div class="kpi-label">Total Employees</div>
+        </div>
+        <div class="kpi-card kpi-green">
+          <div class="kpi-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg></div>
+          <div class="kpi-value" id="kpi-active">{{ kpis.active }}</div>
+          <div class="kpi-label">Active Employees</div>
+        </div>
+        <div class="kpi-card kpi-red">
+          <div class="kpi-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg></div>
+          <div class="kpi-value" id="kpi-inactive">{{ kpis.inactive }}</div>
+          <div class="kpi-label">Exited Employees</div>
+        </div>
+        <div class="kpi-card kpi-orange">
+          <div class="kpi-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg></div>
+          <div class="kpi-value" id="kpi-attrition">{{ kpis.attrition_rate }}%</div>
+          <div class="kpi-label">Attrition Rate</div>
+        </div>
+        <div class="kpi-card kpi-purple">
+          <div class="kpi-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg></div>
+          <div class="kpi-value" id="kpi-tenure">{{ kpis.avg_tenure }}m</div>
+          <div class="kpi-label">Avg Tenure</div>
+        </div>
+        <div class="kpi-card kpi-teal">
+          <div class="kpi-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg></div>
+          <div class="kpi-value" id="kpi-gender">{{ kpis.male_count }}M / {{ kpis.female_count }}F</div>
+          <div class="kpi-label">Gender Split</div>
+        </div>
+      </div>
+
+      <div class="chart-row">
+        <div class="chart-card span-2">
+          <div class="chart-header"><h3>Headcount by Vertical</h3><span class="chart-tag">Top 10</span></div>
+          <div class="chart-wrap"><canvas id="verticalChart"></canvas></div>
+        </div>
+        <div class="chart-card">
+          <div class="chart-header"><h3>Gender Distribution</h3></div>
+          <div class="chart-wrap chart-wrap-sm"><canvas id="genderChart"></canvas></div>
+        </div>
+      </div>
+
+      <div class="chart-row">
+        <div class="chart-card">
+          <div class="chart-header"><h3>Regional Split</h3></div>
+          <div class="chart-wrap chart-wrap-sm"><canvas id="regionChart"></canvas></div>
+        </div>
+        <div class="chart-card span-2">
+          <div class="chart-header"><h3>Active vs Inactive — by Vertical</h3></div>
+          <div class="chart-wrap"><canvas id="activeInactiveChart"></canvas></div>
+        </div>
+      </div>
+
+    </section>
+
+    <!-- ========= WORKFORCE SECTION ========= -->
+    <section id="section-workforce" class="section">
+      <div class="chart-row">
+        <div class="chart-card span-2">
+          <div class="chart-header"><h3>Top Locations by Headcount</h3><span class="chart-tag">Top 12</span></div>
+          <div class="chart-wrap"><canvas id="locationChart"></canvas></div>
+        </div>
+        <div class="chart-card">
+          <div class="chart-header"><h3>Employment Type</h3></div>
+          <div class="chart-wrap chart-wrap-sm"><canvas id="employmentTypeChart"></canvas></div>
+        </div>
+      </div>
+      <div class="chart-row">
+        <div class="chart-card">
+          <div class="chart-header"><h3>Marital Status</h3></div>
+          <div class="chart-wrap chart-wrap-sm"><canvas id="maritalChart"></canvas></div>
+        </div>
+        <div class="chart-card span-2">
+          <div class="chart-header"><h3>Top Designations</h3><span class="chart-tag">Top 8</span></div>
+          <div class="chart-wrap"><canvas id="designationChart"></canvas></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========= ATTRITION SECTION ========= -->
+    <section id="section-attrition" class="section">
+      <div class="attrition-kpis">
+        <div class="kpi-card kpi-red">
+          <div class="kpi-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="17" y1="11" x2="23" y2="11"/></svg></div>
+          <div class="kpi-value" id="kpi-exits">{{ kpis.inactive }}</div>
+          <div class="kpi-label">Total Exits</div>
+        </div>
+        <div class="kpi-card kpi-orange">
+          <div class="kpi-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg></div>
+          <div class="kpi-value" id="kpi-attrition2">{{ kpis.attrition_rate }}%</div>
+          <div class="kpi-label">Attrition Rate</div>
+        </div>
+      </div>
+      <div class="chart-row">
+        <div class="chart-card span-2">
+          <div class="chart-header"><h3>Reasons for Separation</h3></div>
+          <div class="chart-wrap"><canvas id="attritionReasonsChart"></canvas></div>
+        </div>
+        <div class="chart-card">
+          <div class="chart-header"><h3>Voluntary vs Involuntary</h3></div>
+          <div class="chart-wrap chart-wrap-sm"><canvas id="volInvolChart"></canvas></div>
+        </div>
+      </div>
+
+      <!-- Monthly Exit Trend -->
+      <div class="chart-row">
+        <div class="chart-card span-3">
+          <div class="chart-header">
+            <h3>Monthly Exit Trend</h3>
+            <div style="display:flex;gap:16px;align-items:center;">
+              <span class="legend-dot" style="background:#f43f5e"></span><span class="legend-txt">Total Exits</span>
+              <span class="legend-dot" style="background:#f97316"></span><span class="legend-txt">Voluntary</span>
+              <span class="legend-dot" style="background:#4f9cf9"></span><span class="legend-txt">Involuntary</span>
+            </div>
+          </div>
+          <div class="chart-wrap" style="height:300px;"><canvas id="monthlyExitChart"></canvas></div>
+        </div>
+      </div>
+
+      <!-- Designation-wise Attrition Analysis -->
+      <div class="chart-row">
+        <div class="chart-card span-3">
+          <div class="chart-header">
+            <h3>Designation-wise Workforce Analysis</h3>
+            <div style="display:flex;gap:20px;align-items:center;">
+              <span class="legend-dot" style="background:#4f9cf9"></span><span class="legend-txt">Total</span>
+              <span class="legend-dot" style="background:#22c55e"></span><span class="legend-txt">Active</span>
+              <span class="legend-dot" style="background:#f43f5e"></span><span class="legend-txt">Attrition</span>
+              <span class="legend-dot" style="background:#facc15;border-radius:2px;width:18px;height:3px;"></span><span class="legend-txt">Attrition Rate %</span>
+            </div>
+          </div>
+          <div class="chart-wrap" style="height:360px;"><canvas id="designationAttritionChart"></canvas></div>
+        </div>
+      </div>
+
+      <!-- Exit by Tenure Analysis -->
+      <div class="chart-row">
+        <div class="chart-card" style="flex:1.6">
+          <div class="chart-header">
+            <h3>Exit by Tenure Band</h3>
+            <div style="display:flex;gap:16px;align-items:center;">
+              <span class="legend-dot" style="background:#f43f5e"></span><span class="legend-txt">Total Exits</span>
+              <span class="legend-dot" style="background:#f97316"></span><span class="legend-txt">Voluntary</span>
+              <span class="legend-dot" style="background:#4f9cf9"></span><span class="legend-txt">Involuntary</span>
+            </div>
+          </div>
+          <div class="chart-wrap" style="height:290px;"><canvas id="exitTenureChart"></canvas></div>
+        </div>
+        <div class="chart-card" style="flex:1">
+          <div class="chart-header"><h3>Tenure Exit Share</h3></div>
+          <div class="chart-wrap" style="height:290px;"><canvas id="exitTenurePieChart"></canvas></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========= COMPENSATION SECTION ========= -->
+    <section id="section-compensation" class="section">
+      <div class="chart-row">
+        <div class="chart-card span-3">
+          <div class="chart-header"><h3>Salary Slab Distribution</h3><span class="chart-tag">Headcount + Attrition Analysis</span></div>
+          <div class="chart-wrap" style="height:300px;"><canvas id="salarySlabChart"></canvas></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ═══ BULK UPLOAD SECTION (Admin Only) ═══ -->
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script>
+let RAW = {{ chart_data|safe }};
+
+// ---- Color Palettes ----
+const BLUE_SHADES = ['#4f9cf9','#3b82f6','#2563eb','#1d4ed8','#1e40af','#1e3a8a','#60a5fa','#93c5fd','#bfdbfe','#dbeafe'];
+const ACCENT = ['#4f9cf9','#f97316','#22c55e','#a855f7','#ec4899','#14b8a6','#eab308','#f43f5e','#06b6d4','#8b5cf6','#fb923c','#34d399'];
+const PIE_COLORS = ['#4f9cf9','#22c55e','#f97316','#a855f7','#ec4899'];
+
+const CHART_DEFAULTS = {
+  responsive: true,
+  maintainAspectRatio: false,
+  plugins: {
+    legend: { labels: { color: '#94a3b8', font: { family: 'Calibri', size: 12 }, padding: 16 } },
+    tooltip: { backgroundColor: '#1e293b', titleColor: '#f1f5f9', bodyColor: '#94a3b8', borderColor: '#334155', borderWidth: 1, padding: 12 }
+  },
+  scales: {
+    x: { ticks: { color: '#64748b', font: { family: 'Calibri', size: 11 } }, grid: { color: '#1e293b' } },
+    y: { ticks: { color: '#64748b', font: { family: 'Calibri', size: 11 } }, grid: { color: '#1e293b' } }
+  }
+};
+
+// ---- Chart Registry ----
+const charts = {};
+
+function destroyChart(id) {
+  if (charts[id]) { charts[id].destroy(); delete charts[id]; }
+}
+
+function makeBar(id, labels, values, colors, horizontal=true) {
+  destroyChart(id);
+  charts[id] = new Chart(document.getElementById(id), {
+    type: 'bar',
+    data: {
+      labels,
+      datasets: [{ data: values, backgroundColor: Array.isArray(colors) ? colors : labels.map(() => colors), borderRadius: 6, borderSkipped: false }]
+    },
+    options: {
+      ...CHART_DEFAULTS,
+      plugins: { ...CHART_DEFAULTS.plugins, legend: { display: false } },
+      indexAxis: horizontal ? 'y' : 'x',
+    }
+  });
+}
+
+function makeDoughnut(id, labels, values, colors) {
+  destroyChart(id);
+  charts[id] = new Chart(document.getElementById(id), {
+    type: 'doughnut',
+    data: {
+      labels,
+      datasets: [{ data: values, backgroundColor: colors || PIE_COLORS, borderWidth: 0, hoverOffset: 8 }]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false, cutout: '65%',
+      plugins: {
+        legend: { position: 'bottom', labels: { color: '#94a3b8', font: { family: 'Calibri', size: 11 }, padding: 12, boxWidth: 12 } },
+        tooltip: CHART_DEFAULTS.plugins.tooltip
+      }
+    }
+  });
+}
+
+function makeStacked(id, labels, activeData, inactiveData) {
+  destroyChart(id);
+  charts[id] = new Chart(document.getElementById(id), {
+    type: 'bar',
+    data: {
+      labels,
+      datasets: [
+        { label: 'Active', data: activeData, backgroundColor: '#22c55e', borderRadius: 4, borderSkipped: false },
+        { label: 'Inactive', data: inactiveData, backgroundColor: '#f43f5e', borderRadius: 4, borderSkipped: false }
+      ]
+    },
+    options: {
+      ...CHART_DEFAULTS,
+      scales: {
+        x: { stacked: true, ticks: { color: '#64748b' }, grid: { color: '#1e293b' } },
+        y: { stacked: true, ticks: { color: '#64748b' }, grid: { color: '#1e293b' } }
+      }
+    }
+  });
+}
+
+// ---- Render all charts from data ----
+function renderAllCharts(d) {
+  makeBar('verticalChart', d.vertical.labels, d.vertical.values, BLUE_SHADES);
+  makeDoughnut('genderChart', d.gender.labels, d.gender.values, ['#4f9cf9','#ec4899']);
+  makeDoughnut('regionChart', d.region.labels, d.region.values, ['#22c55e','#f97316','#4f9cf9','#a855f7']);
+  makeStacked('activeInactiveChart', d.active_inactive_vertical.labels, d.active_inactive_vertical.active, d.active_inactive_vertical.inactive);
+  makeBar('locationChart', d.location.labels, d.location.values, ACCENT);
+  makeDoughnut('employmentTypeChart', d.employment_type.labels, d.employment_type.values);
+  makeDoughnut('maritalChart', d.marital_status.labels, d.marital_status.values, ['#4f9cf9','#f97316','#ec4899']);
+  makeBar('designationChart', d.designation.labels, d.designation.values, ACCENT);
+  makeBar('attritionReasonsChart', d.attrition_reasons.labels, d.attrition_reasons.values, ['#f43f5e','#f97316','#eab308','#4f9cf9','#a855f7','#14b8a6','#ec4899','#22c55e','#60a5fa','#fb923c','#c084fc','#34d399']);
+  makeDoughnut('volInvolChart', d.vol_invol.labels, d.vol_invol.values, ['#f43f5e','#f97316']);
+  makeSalarySlabChart('salarySlabChart', d.salary_slab);
+  makeMonthlyExitChart('monthlyExitChart', d.monthly_exit_trend);
+  makeDesignationAttritionChart('designationAttritionChart', d.designation_attrition);
+  makeExitTenureChart('exitTenureChart', 'exitTenurePieChart', d.exit_by_tenure);
+}
+
+function makeMonthlyExitChart(id, data) {
+  destroyChart(id);
+  charts[id] = new Chart(document.getElementById(id), {
+    type: 'bar',
+    data: {
+      labels: data.labels,
+      datasets: [
+        {
+          type: 'line',
+          label: 'Total Exits',
+          data: data.total,
+          borderColor: '#f43f5e',
+          backgroundColor: 'rgba(244,63,94,0.08)',
+          borderWidth: 2.5,
+          pointBackgroundColor: '#f43f5e',
+          pointRadius: 5,
+          pointHoverRadius: 7,
+          tension: 0.35,
+          fill: true,
+          order: 1,
+          yAxisID: 'y',
+        },
+        {
+          type: 'bar',
+          label: 'Voluntary',
+          data: data.voluntary,
+          backgroundColor: 'rgba(249,115,22,0.75)',
+          borderRadius: 5,
+          borderSkipped: false,
+          order: 2,
+          yAxisID: 'y',
+        },
+        {
+          type: 'bar',
+          label: 'Involuntary',
+          data: data.involuntary,
+          backgroundColor: 'rgba(79,156,249,0.75)',
+          borderRadius: 5,
+          borderSkipped: false,
+          order: 3,
+          yAxisID: 'y',
+        }
+      ]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      interaction: { mode: 'index', intersect: false },
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          backgroundColor: '#1e293b',
+          titleColor: '#f1f5f9',
+          bodyColor: '#94a3b8',
+          borderColor: '#334155',
+          borderWidth: 1,
+          padding: 12,
+          callbacks: {
+            title: (items) => 'FY Month ' + (data.fy_numbers[items[0].dataIndex]) + ' — ' + items[0].label,
+          }
+        }
+      },
+      scales: {
+        x: {
+          ticks: { color: '#64748b', font: { family: 'Calibri', size: 12 } },
+          grid: { color: '#1e293b' }
+        },
+        y: {
+          ticks: { color: '#64748b', font: { family: 'Calibri', size: 12 } },
+          grid: { color: '#1e293b' },
+          beginAtZero: true,
+          title: { display: true, text: 'No. of Exits', color: '#64748b', font: { family: 'Calibri', size: 11 } }
+        }
+      }
+    }
+  });
+}
+
+function makeSalarySlabChart(id, data) {
+  destroyChart(id);
+  charts[id] = new Chart(document.getElementById(id), {
+    type: 'bar',
+    data: {
+      labels: data.labels,
+      datasets: [
+        {
+          type: 'bar',
+          label: 'Total Employees',
+          data: data.values,
+          backgroundColor: ACCENT,
+          borderRadius: 6,
+          borderSkipped: false,
+          order: 2,
+          yAxisID: 'y',
+        },
+        {
+          type: 'bar',
+          label: 'Attrition Count',
+          data: data.attrition,
+          backgroundColor: 'rgba(244,63,94,0.75)',
+          borderRadius: 6,
+          borderSkipped: false,
+          order: 1,
+          yAxisID: 'y',
+        },
+        {
+          type: 'line',
+          label: 'Attrition Rate %',
+          data: data.attrition_rate,
+          borderColor: '#facc15',
+          backgroundColor: 'rgba(250,204,21,0.1)',
+          borderWidth: 2.5,
+          pointBackgroundColor: '#facc15',
+          pointRadius: 5,
+          pointHoverRadius: 7,
+          tension: 0.3,
+          fill: false,
+          order: 0,
+          yAxisID: 'y2',
+        }
+      ]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      interaction: { mode: 'index', intersect: false },
+      plugins: {
+        legend: {
+          display: true,
+          position: 'top',
+          labels: {
+            color: '#94a3b8',
+            font: { family: 'Calibri', size: 12 },
+            padding: 18,
+            usePointStyle: true,
+            pointStyleWidth: 10,
+          }
+        },
+        tooltip: {
+          backgroundColor: '#1e293b',
+          titleColor: '#f1f5f9',
+          bodyColor: '#94a3b8',
+          borderColor: '#334155',
+          borderWidth: 1,
+          padding: 12,
+          callbacks: {
+            afterBody: (items) => {
+              const idx = items[0].dataIndex;
+              return ['Attrition Rate: ' + data.attrition_rate[idx] + '%'];
+            }
+          }
+        }
+      },
+      scales: {
+        x: {
+          ticks: { color: '#64748b', font: { family: 'Calibri', size: 11 } },
+          grid: { color: '#1e293b' }
+        },
+        y: {
+          type: 'linear',
+          position: 'left',
+          ticks: { color: '#64748b', font: { family: 'Calibri', size: 11 } },
+          grid: { color: '#1e293b' },
+          beginAtZero: true,
+          title: { display: true, text: 'Headcount', color: '#64748b', font: { family: 'Calibri', size: 11 } }
+        },
+        y2: {
+          type: 'linear',
+          position: 'right',
+          ticks: {
+            color: '#facc15',
+            font: { family: 'Calibri', size: 11 },
+            callback: (v) => v + '%'
+          },
+          grid: { drawOnChartArea: false },
+          beginAtZero: true,
+          max: 100,
+          title: { display: true, text: 'Attrition Rate %', color: '#facc15', font: { family: 'Calibri', size: 11 } }
+        }
+      }
+    }
+  });
+}
+
+function makeDesignationAttritionChart(id, data) {
+  destroyChart(id);
+  charts[id] = new Chart(document.getElementById(id), {
+    type: 'bar',
+    data: {
+      labels: data.labels,
+      datasets: [
+        {
+          type: 'bar',
+          label: 'Total Employees',
+          data: data.total,
+          backgroundColor: 'rgba(79,156,249,0.75)',
+          borderColor: 'rgba(79,156,249,1)',
+          borderWidth: 1,
+          borderRadius: 5,
+          borderSkipped: false,
+          order: 3,
+          yAxisID: 'y',
+        },
+        {
+          type: 'bar',
+          label: 'Active',
+          data: data.active,
+          backgroundColor: 'rgba(34,197,94,0.75)',
+          borderColor: 'rgba(34,197,94,1)',
+          borderWidth: 1,
+          borderRadius: 5,
+          borderSkipped: false,
+          order: 2,
+          yAxisID: 'y',
+        },
+        {
+          type: 'bar',
+          label: 'Attrition',
+          data: data.attrition,
+          backgroundColor: 'rgba(244,63,94,0.75)',
+          borderColor: 'rgba(244,63,94,1)',
+          borderWidth: 1,
+          borderRadius: 5,
+          borderSkipped: false,
+          order: 1,
+          yAxisID: 'y',
+        },
+        {
+          type: 'line',
+          label: 'Attrition Rate %',
+          data: data.rate,
+          borderColor: '#facc15',
+          backgroundColor: 'rgba(250,204,21,0.08)',
+          borderWidth: 2.5,
+          pointBackgroundColor: '#facc15',
+          pointBorderColor: '#111827',
+          pointBorderWidth: 1.5,
+          pointRadius: 6,
+          pointHoverRadius: 8,
+          tension: 0.3,
+          fill: false,
+          order: 0,
+          yAxisID: 'y2',
+        }
+      ]
+    },
+    options: {
+      indexAxis: 'y',
+      responsive: true,
+      maintainAspectRatio: false,
+      interaction: { mode: 'index', intersect: false },
+      plugins: {
+        legend: {
+          display: false,
+        },
+        tooltip: {
+          backgroundColor: '#1e293b',
+          titleColor: '#f1f5f9',
+          bodyColor: '#94a3b8',
+          borderColor: '#334155',
+          borderWidth: 1,
+          padding: 12,
+          callbacks: {
+            afterBody: (items) => {
+              const idx = items[0].dataIndex;
+              return ['─────────────────', 'Attrition Rate: ' + data.rate[idx] + '%'];
+            }
+          }
+        }
+      },
+      scales: {
+        x: {
+          ticks: { color: '#64748b', font: { family: 'Calibri', size: 11 } },
+          grid: { color: '#1e293b' },
+          beginAtZero: true,
+          title: { display: true, text: 'Headcount', color: '#64748b', font: { family: 'Calibri', size: 11 } }
+        },
+        y: {
+          ticks: { color: '#94a3b8', font: { family: 'Calibri', size: 12, weight: '500' } },
+          grid: { color: 'rgba(30,41,59,0.6)' },
+        },
+        y2: {
+          type: 'linear',
+          position: 'right',
+          display: false,
+          beginAtZero: true,
+          max: 110,
+        }
+      }
+    }
+  });
+}
+
+
+function makeExitTenureChart(barId, pieId, data) {
+  // ── Grouped bar chart ──────────────────────────────
+  destroyChart(barId);
+  charts[barId] = new Chart(document.getElementById(barId), {
+    type: 'bar',
+    data: {
+      labels: data.labels,
+      datasets: [
+        {
+          label: 'Total Exits',
+          data: data.total,
+          backgroundColor: 'rgba(244,63,94,0.75)',
+          borderColor: 'rgba(244,63,94,1)',
+          borderWidth: 1,
+          borderRadius: 7,
+          borderSkipped: false,
+        },
+        {
+          label: 'Voluntary',
+          data: data.voluntary,
+          backgroundColor: 'rgba(249,115,22,0.75)',
+          borderColor: 'rgba(249,115,22,1)',
+          borderWidth: 1,
+          borderRadius: 7,
+          borderSkipped: false,
+        },
+        {
+          label: 'Involuntary',
+          data: data.involuntary,
+          backgroundColor: 'rgba(79,156,249,0.75)',
+          borderColor: 'rgba(79,156,249,1)',
+          borderWidth: 1,
+          borderRadius: 7,
+          borderSkipped: false,
+        }
+      ]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      interaction: { mode: 'index', intersect: false },
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          backgroundColor: '#1e293b',
+          titleColor: '#f1f5f9',
+          bodyColor: '#94a3b8',
+          borderColor: '#334155',
+          borderWidth: 1,
+          padding: 12,
+          callbacks: {
+            afterBody: (items) => {
+              const i = items[0].dataIndex;
+              return ['─────────────────',
+                      `Share of Exits: ${data.pct[i]}%`,
+                      `Avg Tenure: ${data.avg_tenure[i]} months`];
+            }
+          }
+        }
+      },
+      scales: {
+        x: {
+          ticks: { color: '#64748b', font: { family: 'Calibri', size: 11 } },
+          grid: { color: '#1e293b' }
+        },
+        y: {
+          ticks: { color: '#64748b', font: { family: 'Calibri', size: 11 } },
+          grid: { color: '#1e293b' },
+          beginAtZero: true,
+          title: { display: true, text: 'No. of Exits', color: '#64748b', font: { family: 'Calibri', size: 11 } }
+        }
+      }
+    }
+  });
+
+  // ── Donut share chart ──────────────────────────────
+  destroyChart(pieId);
+  const pieColors = ['#f43f5e','#f97316','#eab308','#22c55e','#4f9cf9','#a855f7'];
+  const nonZeroLabels = data.labels.filter((_,i) => data.total[i] > 0);
+  const nonZeroVals   = data.total.filter(v => v > 0);
+  const nonZeroColors = pieColors.slice(0, nonZeroVals.length);
+
+  charts[pieId] = new Chart(document.getElementById(pieId), {
+    type: 'doughnut',
+    data: {
+      labels: nonZeroLabels,
+      datasets: [{
+        data: nonZeroVals,
+        backgroundColor: nonZeroColors,
+        borderColor: '#0f172a',
+        borderWidth: 3,
+        hoverOffset: 8,
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      cutout: '62%',
+      plugins: {
+        legend: {
+          position: 'bottom',
+          labels: {
+            color: '#94a3b8',
+            font: { family: 'Calibri', size: 11 },
+            padding: 12,
+            usePointStyle: true,
+            pointStyleWidth: 8,
+          }
+        },
+        tooltip: {
+          backgroundColor: '#1e293b',
+          titleColor: '#f1f5f9',
+          bodyColor: '#94a3b8',
+          borderColor: '#334155',
+          borderWidth: 1,
+          padding: 10,
+          callbacks: {
+            label: (ctx) => {
+              const total = ctx.dataset.data.reduce((a,b) => a+b, 0);
+              const pct = total ? ((ctx.raw / total) * 100).toFixed(1) : 0;
+              return ` ${ctx.raw} exits (${pct}%)`;
+            }
+          }
+        }
+      }
+    }
+  });
+}
+
+// ---- Update KPI cards ----
+function updateKPIs(k) {
+  document.getElementById('kpi-total').textContent = k.total_employees;
+  document.getElementById('kpi-active').textContent = k.active;
+  document.getElementById('kpi-inactive').textContent = k.inactive;
+  document.getElementById('kpi-attrition').textContent = k.attrition_rate + '%';
+  document.getElementById('kpi-tenure').textContent = k.avg_tenure + 'm';
+  document.getElementById('kpi-gender').textContent = k.male_count + 'M / ' + k.female_count + 'F';
+  document.getElementById('kpi-exits').textContent = k.inactive;
+  document.getElementById('kpi-attrition2').textContent = k.attrition_rate + '%';
+  document.getElementById('badge-active').textContent = k.active;
+  document.getElementById('badge-attrition').textContent = k.attrition_rate + '%';
+}
+
+// ---- Update topbar filter active state ----
+function updateFilterState(filters) {
+  const isActive = filters.project_name && filters.project_name !== 'All';
+  const select = document.getElementById('filter-project');
+  const resetBtn = document.getElementById('filter-reset-btn');
+  const filterWrap = document.querySelector('.topbar-filter');
+  if (isActive) {
+    filterWrap.classList.add('is-active');
+    resetBtn.style.display = 'flex';
+  } else {
+    filterWrap.classList.remove('is-active');
+    resetBtn.style.display = 'none';
+  }
+}
+
+// ---- Apply Filters (AJAX) ----
+function applyFilters() {
+  const project = document.getElementById('filter-project').value;
+  const topbar = document.querySelector('.topbar');
+  topbar.style.opacity = '0.7';
+  topbar.style.pointerEvents = 'none';
+
+  const params = new URLSearchParams({ project_name: project });
+  fetch(`/api/data/?${params}`)
+    .then(r => r.json())
+    .then(data => {
+      RAW = data;
+      updateKPIs(data.kpis);
+      renderAllCharts(data);
+      updateFilterState(data.active_filters);
+      topbar.style.opacity = '';
+      topbar.style.pointerEvents = '';
+    })
+    .catch(() => {
+      topbar.style.opacity = '';
+      topbar.style.pointerEvents = '';
+    });
+}
+
+// ---- Reset Filters ----
+function resetFilters() {
+  document.getElementById('filter-project').value = 'All';
+  applyFilters();
+}
+
+// ---- Navigation ----
+function showSection(id, el) {
+  document.querySelectorAll('.section').forEach(s => s.classList.remove('active'));
+  document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+  document.getElementById('section-' + id).classList.add('active');
+  el.classList.add('active');
+  const titles = { overview: 'Overview', workforce: 'Workforce', attrition: 'Attrition', compensation: 'Compensation', 'bulk-upload': 'Bulk Upload' };
+  document.getElementById('page-title').textContent = titles[id];
+  // Scroll main content back to top so filter bar is always visible
+  document.querySelector('.main').scrollTo({ top: 0, behavior: 'smooth' });
+  return false;
+}
+
+// ---- Initial Render ----
+renderAllCharts(RAW);
+updateFilterState(RAW.active_filters);
+</script>
+
+<!-- ═══ Upload Data Modal (Admin Only) ═══ -->
+<div class="dash-modal-overlay" id="uploadModal">
+  <div class="dash-modal">
+    <div class="dash-modal-header">
+      <div class="dash-modal-title">
+        <div class="dash-modal-icon">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+            <polyline points="17 8 12 3 7 8"/>
+            <line x1="12" y1="3" x2="12" y2="15"/>
+          </svg>
+        </div>
+        Upload HR Data
+      </div>
+      <button class="dash-modal-close" onclick="closeUploadModal()">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+          <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+        </svg>
+      </button>
+    </div>
+
+    <form method="POST" action="{% url 'upload_data' %}" enctype="multipart/form-data" id="dashUploadForm">
+      {% csrf_token %}
+      <div class="dash-modal-body">
+
+        <!-- Drop zone -->
+        <div class="dash-drop-zone" id="dashDropZone" onclick="document.getElementById('dashFileInput').click()">
+          <input type="file" name="data_file" id="dashFileInput" accept=".xlsx" style="display:none" onchange="onDashFileSelect(this)">
+          <div class="dash-drop-icon">
+            <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+              <polyline points="14 2 14 8 20 8"/>
+              <line x1="12" y1="18" x2="12" y2="12"/>
+              <line x1="9" y1="15" x2="15" y2="15"/>
+            </svg>
+          </div>
+          <p class="dash-drop-title">Drop your Excel file here</p>
+          <p class="dash-drop-sub">or click to browse &nbsp;·&nbsp; .xlsx only</p>
+          <div class="dash-file-selected" id="dashFileName" style="display:none"></div>
+        </div>
+
+        <!-- Info note -->
+        <div class="dash-upload-note">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>
+          </svg>
+          Current data will be backed up automatically before overwriting.
+        </div>
+
+      </div>
+      <div class="dash-modal-footer">
+        <button type="button" class="dash-btn-cancel" onclick="closeUploadModal()">Cancel</button>
+        <button type="submit" class="dash-btn-upload" id="dashUploadBtn" disabled>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+            <polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/>
+          </svg>
+          Upload & Refresh
+        </button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<script>
+// ── Bulk Upload Section JS ─────────────────────────────────────────
+function onBulkSectionFile(input) {
+  if (!input.files.length) return;
+  const name = input.files[0].name;
+  const fn   = document.getElementById('bulkSectionFileName');
+  const icon = document.getElementById('bulkSectionIcon');
+  const title= document.getElementById('bulkSectionTitle');
+  const zone = document.getElementById('bulkSectionZone');
+  fn.textContent = '📄 ' + name;
+  fn.style.display = 'block';
+  title.textContent = 'File selected — ready to upload!';
+  icon.style.background = 'rgba(34,197,94,0.12)';
+  icon.style.borderColor = 'rgba(34,197,94,0.3)';
+  icon.style.color = '#22c55e';
+  zone.style.borderColor = 'rgba(34,197,94,0.55)';
+  zone.style.background  = 'rgba(34,197,94,0.04)';
+  document.getElementById('bulkSectionBtn').disabled = false;
+}
+
+// Drag & drop on bulk section zone
+window.addEventListener('DOMContentLoaded', () => {
+  const bsz = document.getElementById('bulkSectionZone');
+  if (bsz) {
+    bsz.addEventListener('dragover', e => { e.preventDefault(); bsz.classList.add('drag-over'); });
+    bsz.addEventListener('dragleave', () => bsz.classList.remove('drag-over'));
+    bsz.addEventListener('drop', e => {
+      e.preventDefault(); bsz.classList.remove('drag-over');
+      const fi = document.getElementById('bulkSectionFile');
+      const dt = new DataTransfer();
+      if (e.dataTransfer.files[0]) { dt.items.add(e.dataTransfer.files[0]); fi.files = dt.files; onBulkSectionFile(fi); }
+    });
+  }
+});
+
+// ── Excel Template Download (uses SheetJS) ─────────────────────────
+function downloadExcelTemplate() {
+  const btn = document.querySelector('.bulk-download-btn');
+  const origHTML = btn.innerHTML;
+  btn.innerHTML = '⏳ Generating...';
+  btn.disabled = true;
+
+  const columns = {{ template_columns_json|safe }};
+
+  const sample1 = [
+    'E001','OLD001','John Doe','1990-05-15','Male','Married',
+    'john.doe@org.com','john@gmail.com','9876543210','Active',
+    '2022-01-01','2022-01-01','HC Starting','','2025-12-31',
+    'Bangalore','Office','Karnataka','South','Manager Name',
+    'MGR001','Manager Name','TM','HUL','Community',
+    'Trainer','Training','FL3A','Contract','HUL Prabhat',
+    'Bangalore','','','','','','','','',
+    '>20K - <30K','24.5','24.5'
+  ];
+  const sample2 = [
+    'E002','OLD002','Jane Smith','1993-08-22','Female','Single',
+    'jane.smith@org.com','jane@gmail.com','8765432109','Inactive',
+    '2021-06-01','2021-06-01','HC Starting','','2024-05-31',
+    'Mumbai','Centre','Maharashtra','West','HOD Name',
+    'HOD001','HOD Name','RM','Higher Education','ITI',
+    'Mobilizer','Mobilization','FL2B','Contract','HUL ITI',
+    'Mumbai','','Exited','2024-05-31','Better Opportunity',
+    'Voluntary','Yes','Yes','HOD Name','>18 K - <20 K','35.2','35.2'
+  ];
+
+  const wsData = [columns, sample1, sample2];
+  const wb = XLSX.utils.book_new();
+  const ws = XLSX.utils.aoa_to_sheet(wsData);
+
+  // Set column widths
+  ws['!cols'] = columns.map(() => ({ wch: 22 }));
+
+  // Freeze header row
+  ws['!freeze'] = { xSplit: 0, ySplit: 1 };
+
+  XLSX.utils.book_append_sheet(wb, ws, 'HR_Data');
+
+  // Instructions sheet
+  const instrData = [
+    ['LLF HR Analytics — Data Upload Template Instructions'],
+    [''],
+    ['FIELD GUIDELINES:'],
+    ['Ecode', 'Unique employee code (e.g. E001)'],
+    ['Employee Name', 'Full name of employee'],
+    ['DOB', 'Date of Birth in YYYY-MM-DD format'],
+    ['Gender', 'Male or Female'],
+    ['Marital Status', 'Married or Single'],
+    ['Employee Status', 'Active or Inactive'],
+    ['First DOJ / Hire Date', 'YYYY-MM-DD format'],
+    ['Vertical', 'e.g. HUL, Community, Higher Education, Employability - Sites'],
+    ['Employment Status', 'Contract or Permanent'],
+    ['Project Name', 'Enabler | HUL ITI | HUL Prabhat | HUL Rajpura | Infosys'],
+    ['Exits', 'Leave blank for active. Write Exited for departed employees.'],
+    ['Actual LWD', 'Last Working Date in YYYY-MM-DD (only for exited)'],
+    ['Reason for Separation', 'e.g. Better Opportunity, Personal Reason, etc.'],
+    ['Vol/Invol', 'Voluntary or Involuntary (only for exited)'],
+    ['Salary Slab', '0 -18 K | >18 K - <20 K | >20K - <30K | >30K - <75K | >75K <1L | >1L to 2 L | >2L'],
+    ['Tenure (Months)', 'Numeric value e.g. 24.5'],
+    [''],
+    ['NOTE: Delete the 2 sample rows before uploading your real data.'],
+    ['NOTE: Do not rename or reorder column headers.'],
+  ];
+  const wsInstr = XLSX.utils.aoa_to_sheet(instrData);
+  wsInstr['!cols'] = [{ wch: 30 }, { wch: 70 }];
+  XLSX.utils.book_append_sheet(wb, wsInstr, 'Instructions');
+
+  XLSX.writeFile(wb, 'LLF_HR_Data_Template.xlsx');
+
+  setTimeout(() => { btn.innerHTML = origHTML; btn.disabled = false; }, 2000);
+}
+</script>
+
+</body>
+</html>

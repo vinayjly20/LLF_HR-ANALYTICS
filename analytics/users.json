@@ -1,0 +1,16 @@
+[
+  {
+    "username": "admin",
+    "password": "admin123",
+    "role": "admin",
+    "full_name": "Administrator",
+    "email": "admin@llf.org"
+  },
+  {
+    "username": "user1",
+    "password": "user123",
+    "role": "user",
+    "full_name": "Demo User",
+    "email": "user@llf.org"
+  }
+]
